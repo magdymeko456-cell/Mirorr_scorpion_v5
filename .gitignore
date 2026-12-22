@@ -40,3 +40,4 @@ patch2_backup_*/
 
 *.pre_whisper
 *.bak
+*.sh.bak
