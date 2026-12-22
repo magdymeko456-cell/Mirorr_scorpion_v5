@@ -45,6 +45,8 @@ jobs:
           java-version: "17"
       - name: Generate Android project
         run: flutter create --platforms=android --project-name mirror_scorpion_v4 .
+      - name: Install dependencies
+        run: flutter pub get
       - name: Configure whisper Android SDK and NDK
         run: |
           NDK_VERSION="29.0.13113456"
@@ -82,13 +84,30 @@ jobs:
             echo "Android app Gradle file was not generated."
             exit 1
           fi
-          WHISPER_GRADLE="$({
-            find "${PUB_CACHE:-$HOME/.pub-cache}" \
-              -type f \
-              -path '*/whisper_ggml-*/android/build.gradle' \
-              -print -quit
-          })"
-          if [ -z "$WHISPER_GRADLE" ] || [ ! -f "$WHISPER_GRADLE" ]; then
+          WHISPER_PACKAGE="$(python3 - <<'PY'
+          import json
+          from pathlib import Path
+          from urllib.parse import urlparse, unquote
+
+          config_path = Path(".dart_tool/package_config.json")
+          config = json.loads(config_path.read_text())
+          package = next(
+              (item for item in config["packages"] if item["name"] == "whisper_ggml"),
+              None,
+          )
+          if package is None:
+              raise SystemExit("whisper_ggml was not resolved by flutter pub get.")
+
+          root_uri = urlparse(package["rootUri"])
+          if root_uri.scheme == "file":
+              package_path = Path(unquote(root_uri.path))
+          else:
+              package_path = (config_path.parent.parent / unquote(package["rootUri"])).resolve()
+          print(package_path)
+          PY
+          )"
+          WHISPER_GRADLE="${WHISPER_PACKAGE}/android/build.gradle"
+          if [ -z "$WHISPER_PACKAGE" ] || [ ! -f "$WHISPER_GRADLE" ]; then
             echo "whisper_ggml Android Gradle file was not found in the Pub cache."
             echo "PUB_CACHE=${PUB_CACHE:-<unset>}"
             find "${PUB_CACHE:-$HOME/.pub-cache}" \
@@ -99,9 +118,20 @@ jobs:
             exit 1
           fi
           echo "Using Whisper Gradle file: $WHISPER_GRADLE"
-          grep -q 'ndkVersion' "$WHISPER_GRADLE"
-          grep -q 'ndkVersion "29.0.13113456"' "$WHISPER_GRADLE"
-          grep -Eq 'compileSdk[[:space:]]+(35|36)' "$WHISPER_GRADLE"
+          if grep -q '^[[:space:]]*ndkVersion' "$WHISPER_GRADLE"; then
+            sed -i -E 's/^[[:space:]]*ndkVersion[[:space:]].*/    ndkVersion "'"${NDK_VERSION}"'"/' "$WHISPER_GRADLE"
+          else
+            sed -i "/android {/a\\    ndkVersion \"${NDK_VERSION}\"" "$WHISPER_GRADLE"
+          fi
+          if grep -Eq '^[[:space:]]*compileSdk([[:space:]]+[0-9]+|[[:space:]]+flutter.compileSdkVersion)' "$WHISPER_GRADLE"; then
+            sed -i -E 's/^[[:space:]]*compileSdk[[:space:]].*/    compileSdk 36/' "$WHISPER_GRADLE"
+          elif grep -Eq '^[[:space:]]*compileSdkVersion[[:space:]]+[0-9]+' "$WHISPER_GRADLE"; then
+            sed -i -E 's/^[[:space:]]*compileSdkVersion[[:space:]]+[0-9]+.*/    compileSdkVersion 36/' "$WHISPER_GRADLE"
+          else
+            sed -i "/android {/a\\    compileSdk 36" "$WHISPER_GRADLE"
+          fi
+          grep -q "ndkVersion \"${NDK_VERSION}\"" "$WHISPER_GRADLE"
+          grep -Eq 'compileSdk[[:space:]]+36|compileSdkVersion[[:space:]]+36' "$WHISPER_GRADLE"
       - name: Configure Android speech visibility and microphone permission
         run: |
           if ! grep -q 'android.permission.RECORD_AUDIO' android/app/src/main/AndroidManifest.xml; then
@@ -251,8 +281,6 @@ jobs:
             exit 1
           fi
           echo "R8 hardening configured."
-      - name: Install dependencies
-        run: flutter pub get
       - name: Add local-audio device capability bridge
         run: bash scripts/patch_device_capabilities_bridge.sh
       - name: Add user-triggered overlay clipboard bridge
