@@ -1023,6 +1023,124 @@ class _DialoguePanelState extends State<_DialoguePanel> {
     _loadWhisperModel();
   }
 
+
+  // DIALOGUE_AUDIO_PICK_FIX_V1: دبوس رفع ملف صوتي للتفريغ والترجمة في الحوار
+
+  Future<void> _pickAudioFileForDialogue() async {
+
+    if (_isBusy || _isTranscribing) return;
+
+    FilePickerResult? selection;
+
+    try {
+
+      selection = await FilePicker.platform.pickFiles(
+
+        type: FileType.custom,
+
+        allowedExtensions: AudioTranscriberService.supportedExtensions.toList()..sort(),
+
+        withData: false,
+
+      );
+
+    } on PlatformException catch (error) {
+
+      if (mounted) setState(() => _notice = 'تعذر فتح منتقي الملفات: ${error.code}.');
+
+      return;
+
+    }
+
+    if (selection == null || selection.files.isEmpty || !mounted) return;
+
+    final file = selection.files.first;
+
+    final path = file.path;
+
+    if (path == null || path.isEmpty) {
+
+      setState(() => _notice = 'تعذر الحصول على مسار الملف. انسخه إلى التخزين المحلي ثم أعد المحاولة.');
+
+      return;
+
+    }
+
+    if (!AudioTranscriberService.allowsFileSize(file.size)) {
+
+      setState(() => _notice = 'حجم الملف يتجاوز الحد الأقصى 128 MB.');
+
+      return;
+
+    }
+
+    await _ensureWhisperModelReady();
+
+    if (!mounted || _whisperModelFile == null) return;
+
+    setState(() {
+
+      _isTranscribing = true;
+
+      _transcriptionPercent = null;
+
+      _notice = 'جارٍ تفريغ «${file.name}» محلياً بلغة «$_sourceLanguage»…';
+
+    });
+
+    final result = await _transcriber.transcribeAudioFile(
+
+      filePath: path,
+
+      verifiedModelFile: _whisperModelFile!,
+
+      languageCode: _sourceLanguage,
+
+      onProgress: (stage, percent) {
+
+        if (!mounted) return;
+
+        setState(() {
+
+          _transcriptionPercent = percent;
+
+          _notice = 'جارٍ التفريغ المحلي… (wind${stage.name}${percent == null ? '' : ' $percent%'})';
+
+        });
+
+      },
+
+    );
+
+    if (!mounted) return;
+
+    setState(() {
+
+      _isTranscribing = false;
+
+      _transcriptionPercent = null;
+
+    });
+
+    if (!result.isSuccess || result.text == null) {
+
+      setState(() => _notice = result.message);
+
+      return;
+
+    }
+
+    _beginFreshTranslationIfNeeded();
+
+    _source.text = result.text!;
+
+    _queueTranslation(result.text!);
+
+    setState(() => _notice = 'اكتمل تفريغ الملف. راجع النص وعدّله إن لزم.');
+
+  }
+
+
   Future<void> _loadWhisperModel() async {
     try {
       final file = await _whisperInstaller
@@ -1377,7 +1495,13 @@ class _DialoguePanelState extends State<_DialoguePanel> {
           controller: _source,
           label: AppLocalizations.of(context)!.dialogueTopLabelDevice,
           hint: AppLocalizations.of(context)!.dialogueTopHintDevice,
-          actions: const [],
+          actions: [
+          _EditorAction(
+            icon: Icons.attach_file_rounded,
+            tooltip: 'اختيار ملف صوت لتفريغه وترجمته محلياً في الحوار',
+            onPressed: _pickAudioFileForDialogue,
+          ),
+        ],,
           onChanged: _queueTranslation,
         ),
         const SizedBox(height: 10),
