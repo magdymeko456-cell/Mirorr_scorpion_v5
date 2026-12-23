@@ -406,6 +406,8 @@ class _MirrorScorpionOverlayScreenState
   static const double _kPanelWidth = 320;
   static const double _kPanelHeight = 326;
   static const double _kBubbleSize = 76;
+  double _bubbleLeft = 0;
+  double _bubbleTop = 156;
 
   (double, double, double)? _physicalScreenMetrics() {
     try {
@@ -419,61 +421,51 @@ class _MirrorScorpionOverlayScreenState
     } catch (_) {
       return null;
     }
+  }
 
-    double _bubbleLeft = 0;
-    double _bubbleTop = 156;
-    double _bubbleDragStartLeft = 0;
-    double _bubbleDragStartTop = 156;
-
-    void _startBubbleDrag() {
-      _bubbleDragStartLeft = _bubbleLeft;
-      _bubbleDragStartTop = _bubbleTop;
-    }
-
-    Future<void> _updateBubbleDrag(DragUpdateDetails details) async {
-      final metrics = _physicalScreenMetrics();
-      if (metrics == null) return;
-      final (screenW, screenH, dpr) = metrics;
-      final bubbleSize = _kBubbleSize * dpr;
-      setState(() {
-        _bubbleLeft = (_bubbleLeft + details.delta.dx * dpr).clamp(
-          0,
-          (screenW - bubbleSize).clamp(0, screenW),
-        ).toDouble();
-        _bubbleTop = (_bubbleTop + details.delta.dy * dpr).clamp(
-          0,
-          (screenH - bubbleSize).clamp(0, screenH),
-        ).toDouble();
-      });
-      await FlutterOverlayWindow.moveOverlay(
-        OverlayPosition(_bubbleLeft, _bubbleTop),
-      );
-    }
-
-    Future<void> _finishBubbleDrag() async {
-      final metrics = _physicalScreenMetrics();
-      if (metrics == null) return;
-      final (screenW, screenH, dpr) = metrics;
-      final bubbleSize = _kBubbleSize * dpr;
-      final bubbleCenterX = _bubbleLeft + bubbleSize / 2;
-      final inBottomDropZone =
-          _bubbleTop + bubbleSize >= screenH * 0.72;
-      final inMiddleDropZone =
-          bubbleCenterX >= screenW * 0.25 && bubbleCenterX <= screenW * 0.75;
-      if (inBottomDropZone && inMiddleDropZone) {
-        await _close();
-        return;
-      }
-      final left = (screenW - bubbleSize - (16 * dpr)).clamp(
+  Future<void> _updateBubbleDrag(DragUpdateDetails details) async {
+    final metrics = _physicalScreenMetrics();
+    if (metrics == null) return;
+    final (screenW, screenH, dpr) = metrics;
+    final bubbleSize = _kBubbleSize * dpr;
+    setState(() {
+      _bubbleLeft = (_bubbleLeft + details.delta.dx * dpr).clamp(
         0,
-        screenW,
+        (screenW - bubbleSize).clamp(0, screenW),
       ).toDouble();
-      _bubbleLeft = left;
-      _bubbleTop = _bubbleTop.clamp(0, screenH - bubbleSize).toDouble();
-      await FlutterOverlayWindow.moveOverlay(
-        OverlayPosition(_bubbleLeft, _bubbleTop),
-      );
+      _bubbleTop = (_bubbleTop + details.delta.dy * dpr).clamp(
+        0,
+        (screenH - bubbleSize).clamp(0, screenH),
+      ).toDouble();
+    });
+    await FlutterOverlayWindow.moveOverlay(
+      OverlayPosition(_bubbleLeft, _bubbleTop),
+    );
+  }
+
+  Future<void> _finishBubbleDrag() async {
+    final metrics = _physicalScreenMetrics();
+    if (metrics == null) return;
+    final (screenW, screenH, dpr) = metrics;
+    final bubbleSize = _kBubbleSize * dpr;
+    final bubbleCenterX = _bubbleLeft + bubbleSize / 2;
+    final inBottomDropZone =
+        _bubbleTop + bubbleSize >= screenH * 0.72;
+    final inMiddleDropZone =
+        bubbleCenterX >= screenW * 0.25 && bubbleCenterX <= screenW * 0.75;
+    if (inBottomDropZone && inMiddleDropZone) {
+      await _close();
+      return;
     }
+    final left = (screenW - bubbleSize - (16 * dpr)).clamp(
+      0,
+      screenW,
+    ).toDouble();
+    _bubbleLeft = left;
+    _bubbleTop = _bubbleTop.clamp(0, screenH - bubbleSize).toDouble();
+    await FlutterOverlayWindow.moveOverlay(
+      OverlayPosition(_bubbleLeft, _bubbleTop),
+    );
   }
 
   Future<void> _centerExpandedPanel() async {
@@ -517,7 +509,6 @@ class _MirrorScorpionOverlayScreenState
     ),
     child: GestureDetector(
       onTap: _expand,
-      onPanStart: (_) => _startBubbleDrag(),
       onPanUpdate: _updateBubbleDrag,
       onPanEnd: (_) => unawaited(_finishBubbleDrag()),
       child: const Center(
