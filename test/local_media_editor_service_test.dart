@@ -14,7 +14,7 @@ void main() {
 
     expect(
       pubspec,
-      contains('ffmpeg_kit_flutter_new_min: ^5.0.0'),
+      contains('ffmpeg_kit_flutter_new_min: ^3.7.2'),
     );
   });
 

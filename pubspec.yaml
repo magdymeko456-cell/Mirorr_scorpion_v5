@@ -33,7 +33,7 @@ dependencies:
   receive_sharing_intent: 1.8.1
   flutter_svg: ^2.2.3
   share_plus: ^10.1.4
-  ffmpeg_kit_flutter_new_min: ^5.0.0
+  ffmpeg_kit_flutter_new_min: ^3.7.2
   whisper_ggml: ^2.6.0
   sherpa_onnx: ^1.13.8
 
