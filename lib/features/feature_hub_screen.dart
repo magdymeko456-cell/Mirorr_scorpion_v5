@@ -4169,25 +4169,19 @@ class _BubblePrivacyPageState extends State<_BubblePrivacyPage> with WidgetsBind
     final overlayService = context.read<AndroidOverlayService>();
     final deviceLanguage = context.read<LanguagePreferences>().deviceLanguageCode;
     await accessibilityService.refresh();
-    if (!accessibilityService.isEnabled || accessibilityService.allowedPackages.isEmpty) {
-      if (!mounted) return;
-      setState(() {
-        _isWorking = false;
-        _notice = 'فعّل Accessibility واختر تطبيقاً مسموحاً واحداً على الأقل قبل تشغيل الترجمة المباشرة.';
-      });
-      return;
-    }
-    await accessibilityService.setTargetLanguage(deviceLanguage);
     final result = await overlayService.showBubble();
-    if (result.isStarted) {
+    if (result.isStarted &&
+        accessibilityService.isEnabled &&
+        accessibilityService.allowedPackages.isNotEmpty) {
       try {
+        await accessibilityService.setTargetLanguage(deviceLanguage);
         await accessibilityService.enableDirectCapture();
       } catch (_) {
-        await overlayService.closeBubble();
         if (!mounted) return;
         setState(() {
           _isWorking = false;
-          _notice = 'تعذر تفعيل التقاط النص. لم تبدأ الترجمة المباشرة.';
+          _notice =
+              'الفقاعة تعمل بوضع الإدخال اليدوي. تعذر تفعيل الالتقاط المباشر، راجع إذن التطبيقات المسموحة.';
         });
         return;
       }
