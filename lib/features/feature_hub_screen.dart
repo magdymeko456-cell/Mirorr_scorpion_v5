@@ -1178,6 +1178,16 @@ class _DialoguePanelState extends State<_DialoguePanel> {
     if (mounted) setState(() {});
   }
 
+  void _beginFreshTranslationIfNeeded() {
+    if (!_hasCompletedTranslation) return;
+    setState(() {
+      _source.clear();
+      _translated.clear();
+      _hasCompletedTranslation = false;
+      _notice = 'بدأت جلسة ترجمة جديدة.';
+    });
+  }
+
   /// Re-checks the model at the exact moment recording starts. The file may
   /// have been removed or corrupted after initState loaded it.
   Future<bool> _ensureWhisperModelReady() async {
@@ -1501,7 +1511,7 @@ class _DialoguePanelState extends State<_DialoguePanel> {
             tooltip: 'اختيار ملف صوت لتفريغه وترجمته محلياً في الحوار',
             onPressed: _pickAudioFileForDialogue,
           ),
-        ],,
+        ],
           onChanged: _queueTranslation,
         ),
         const SizedBox(height: 10),
