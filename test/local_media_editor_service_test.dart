@@ -1,7 +1,6 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mirror_scorpion_v4/core/media/local_media_editor_service.dart';
 
 void main() {
   test('pubspec uses the maintained FFmpeg Flutter fork', () {
