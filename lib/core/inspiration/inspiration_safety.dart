@@ -16,6 +16,37 @@ class InspirationSafetyResult {
 class InspirationSafety {
   const InspirationSafety._();
 
+  static String composeLocalInspiration(String text) {
+    final result = assessMoodText(text);
+    if (result.level == InspirationSafetyLevel.crisis) {
+      return result.message;
+    }
+
+    final normalized = text.toLowerCase();
+    if (normalized.contains('فرح') ||
+        normalized.contains('سعيد') ||
+        normalized.contains('نجحت') ||
+        normalized.contains('مبسوط')) {
+      return 'فرحك نعمة تستحق الشكر، لا الغرور. احتفظ بهدوء قلبك، وتذكر أن نجاحك فرصة لتساعد من حولك وتستمر بخطوة واحدة ثابتة.';
+    }
+    if (normalized.contains('حزن') ||
+        normalized.contains('تعب') ||
+        normalized.contains('ضيق') ||
+        normalized.contains('قلق') ||
+        normalized.contains('يأس') ||
+        normalized.contains('مُرهق') ||
+        normalized.contains('مرهق')) {
+      return 'خذ نفساً هادئاً الآن؛ لا يلزمك حل كل شيء دفعة واحدة. قل لنفسك أن هذا العبور مؤقت، ثم اتخذ خطوة صغيرة واحدة تمكّنك من الاستمرار، وابحث عن شخص موثوق تستشير به إن اشتدّ الحمل.';
+    }
+    if (normalized.contains('خائف') ||
+        normalized.contains('خوف') ||
+        normalized.contains('مهموم') ||
+        normalized.contains('مفكر')) {
+      return 'الخوف لا يزيل حقيقة قدراتك. فصل ما تستطيع تغييره اليوم عما لا تستطيع، وابدأ بالجزء الذي تحت يدك. التقدم الهادئ أقوى من عجلة الخوف.';
+    }
+    return 'البداية الصغيرة ما زالت بداية حقيقية. حدّد ما تحتاجه الآن، نفّذ خطوة واحدة قابلة للقياس، ولا تسمح للوقت القادم أن يسلبك حقك في العمل بهدوء اليوم.';
+  }
+
   static InspirationSafetyResult assessMoodText(String text) {
     final normalized = text.toLowerCase();
     const crisisCues = [

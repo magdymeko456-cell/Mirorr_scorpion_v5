@@ -2518,6 +2518,8 @@ class _InspirationLibraryPage extends StatefulWidget {
 
 class _InspirationLibraryPageState extends State<_InspirationLibraryPage> {
   final _speechService = SystemTtsService(storageKey: 'inspirationlibrarypagestate');
+  final _moodController = TextEditingController();
+  String _personalMessage = '';
 
   @override
   void initState() {
@@ -2532,9 +2534,21 @@ class _InspirationLibraryPageState extends State<_InspirationLibraryPage> {
 
   @override
   void dispose() {
+    _moodController.dispose();
     _speechService.removeListener(_refresh);
     _speechService.stop();
     super.dispose();
+  }
+
+  void _composePersonalInspiration() {
+    final mood = _moodController.text.trim();
+    if (mood.isEmpty) {
+      setState(() => _personalMessage = 'اكتب حالتك باختصار، مثل: متعب، حزين، سعيد، أو قلقة.');
+      return;
+    }
+    setState(() {
+      _personalMessage = InspirationSafety.composeLocalInspiration(mood);
+    });
   }
 
   Future<void> _toggleSpeech(_StoryEntry story) async {
@@ -2559,7 +2573,7 @@ class _InspirationLibraryPageState extends State<_InspirationLibraryPage> {
         appBar: AppBar(title: const Text('الإلهام')),
         body: ListView.separated(
           padding: const EdgeInsets.all(16),
-          itemCount: inspirationStories.length + 1,
+          itemCount: inspirationStories.length + 2,
           separatorBuilder: (_, _) => const SizedBox(height: 8),
           itemBuilder: (context, index) {
             if (index == 0) {
@@ -2569,7 +2583,53 @@ class _InspirationLibraryPageState extends State<_InspirationLibraryPage> {
                     'هذه رسائل مرفقة محلياً بمصدرها. يمكنك فتح الرسالة أو سماعها بصوت النظام.',
               );
             }
-            final story = inspirationStories[index - 1];
+            if (index == 1) {
+              return Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(14),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      const Text(
+                        'كلمة حسب حالتك',
+                        style: TextStyle(fontWeight: FontWeight.w800),
+                      ),
+                      const SizedBox(height: 8),
+                      TextField(
+                        controller: _moodController,
+                        minLines: 2,
+                        maxLines: 4,
+                        textDirection: TextDirection.rtl,
+                        decoration: const InputDecoration(
+                          hintText: 'مثال: مرهق، سعيد، قلقة، أحتاج راحة...',
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      FilledButton.icon(
+                        onPressed: _composePersonalInspiration,
+                        icon: const Icon(Icons.psychology_alt_outlined),
+                        label: const Text('اصنع كلمة تثبت فؤادي'),
+                      ),
+                      if (_personalMessage.isNotEmpty) ...[
+                        const SizedBox(height: 12),
+                        Container(
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            border: Border.all(color: RoyalColors.gold.withValues(alpha: 0.35)),
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: SelectableText(
+                            _personalMessage,
+                            style: const TextStyle(height: 1.7),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              );
+            }
+            final story = inspirationStories[index - 2];
             return Card(
               child: ListTile(
                 title: Text(story.title),
