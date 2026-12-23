@@ -4,11 +4,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mirror_scorpion_v4/core/media/local_media_editor_service.dart';
 
 void main() {
-  test('story video duration stays within the free local contract', () {
-    expect(LocalMediaEditorService.minStoryVideoSeconds, 600);
-    expect(LocalMediaEditorService.maxStoryVideoSeconds, 900);
-  });
-
   test('pubspec uses the maintained FFmpeg Flutter fork', () {
     final pubspec = File('pubspec.yaml').readAsStringSync();
 
@@ -22,8 +17,15 @@ void main() {
     final source = File(
       'lib/core/media/local_media_editor_service.dart',
     ).readAsStringSync();
+    final videoSource = source.substring(
+      source.indexOf('Future<LocalMediaEditResult> createStoryVideo'),
+    );
 
     expect(source, contains('FFmpegKit.executeWithArguments'));
+    expect(source, contains('FFprobeKit.getMediaInformation'));
+    expect(videoSource, contains('zoompan'));
+    expect(videoSource, contains("'-shortest'"));
+    expect(videoSource, isNot(contains("'-stream_loop'")));
     expect(source, contains('mirror_scorpion/media_editor'));
     expect(source, isNot(contains('api_key')));
   });

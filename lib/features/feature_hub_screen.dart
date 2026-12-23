@@ -39,6 +39,7 @@ import '../core/speech/translated_audio_export_service.dart';
 import '../core/speech/whisper_model_installer.dart';
 import 'chess_club_screen.dart';
 import 'subscription_boundaries_card.dart';
+import 'local_audio_editor_page.dart';
 import '../l10n/generated/app_localizations.dart';
 
 enum FeatureKind { translation, dialogue, documents, stories, games, settings }
@@ -2831,11 +2832,10 @@ class _CreatorPageState extends State<_CreatorPage> {
       return;
     }
 
-    setState(() => _notice = 'جارٍ تجهيز فيديو القصة 10 دقائق محلياً…');
+    setState(() => _notice = 'جارٍ إخراج فيديو متحرك محلياً بطول السرد الفعلي…');
     final video = await _mediaEditor.createStoryVideo(
       imagePath: image.path,
       audioPath: audio.audioFile!.path,
-      durationSeconds: LocalMediaEditorService.minStoryVideoSeconds,
     );
     if (!mounted) return;
     if (!video.isSuccess || video.outputPath == null) {
@@ -2847,11 +2847,15 @@ class _CreatorPageState extends State<_CreatorPage> {
     await Share.shareXFiles(
       <XFile>[XFile(video.outputPath!, mimeType: 'video/mp4')],
       subject: 'Mirror Scorpion — قصة مخلوقة محلياً',
-      text: 'فيديو قصة محلي، لا يعتمد على مزود سحابي.',
+      text: 'فيديو قصة محلي بحركة بصرية وصوت النظام. المدة تطابق السرد ولا يُكرر الصوت اصطناعياً.',
     );
     await _audioExporter.delete(audio.audioFile);
-    setState(() => _notice =
-        'تم إنشاء فيديو MP4 محلياً ومراجعته للمشاركة.');
+    final actualDuration = await _mediaEditor.mediaDurationSeconds(video.outputPath!);
+    if (!mounted) return;
+    final minutes = actualDuration == null ? null : actualDuration / 60;
+    setState(() => _notice = minutes == null
+        ? 'تم إنشاء فيديو MP4 محلياً.'
+        : 'تم إنشاء فيديو MP4 مدته ${minutes.toStringAsFixed(1)} دقيقة. لبلوغ 10 دقائق يلزم سرد أطول؛ لم نكرر الصوت لإطالة المقطع.');
   }
 
   @override
@@ -2978,9 +2982,20 @@ class _CreatorPageState extends State<_CreatorPage> {
                 ),
                 const SizedBox(height: 8),
                 OutlinedButton.icon(
+                  onPressed: () => Navigator.push<void>(
+                    context,
+                    MaterialPageRoute<void>(
+                      builder: (_) => const LocalAudioEditorPage(),
+                    ),
+                  ),
+                  icon: const Icon(Icons.graphic_eq_outlined),
+                  label: const Text('محرر الصوت المحلي'),
+                ),
+                const SizedBox(height: 8),
+                OutlinedButton.icon(
                   onPressed: _createLocalStoryVideo,
                   icon: const Icon(Icons.movie_creation_outlined),
-                  label: const Text('إنشاء فيديو محلي 10 دقائق'),
+                  label: const Text('إنشاء فيديو قصة متحرك محلياً'),
                 ),
                 if (_notice != null) ...[
                   const SizedBox(height: 8),

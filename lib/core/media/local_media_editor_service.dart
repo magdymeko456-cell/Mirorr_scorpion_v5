@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:ffmpeg_kit_flutter_new_min/ffmpeg_kit.dart';
+import 'package:ffmpeg_kit_flutter_new_min/ffprobe_kit.dart';
 import 'package:ffmpeg_kit_flutter_new_min/return_code.dart';
 import 'package:path_provider/path_provider.dart';
 
@@ -37,8 +38,18 @@ class LocalMediaEditResult {
 class LocalMediaEditorService {
   const LocalMediaEditorService();
 
-  static const minStoryVideoSeconds = 600;
-  static const maxStoryVideoSeconds = 900;
+  Future<double?> mediaDurationSeconds(String path) async {
+    if (!await File(path).exists()) return null;
+    try {
+      final session = await FFprobeKit.getMediaInformation(path);
+      final value = double.tryParse(
+        session.getMediaInformation()?.getDuration() ?? '',
+      );
+      return value != null && value.isFinite && value > 0 ? value : null;
+    } catch (_) {
+      return null;
+    }
+  }
 
   Future<LocalMediaEditResult> trimAndFadeAudio({
     required String inputPath,
@@ -55,6 +66,17 @@ class LocalMediaEditorService {
         endSeconds <= startSeconds ||
         endSeconds - startSeconds < 0.1) {
       return const LocalMediaEditResult.failure('نطاق القص غير صالح.');
+    }
+    final sourceDuration = await mediaDurationSeconds(input.path);
+    if (sourceDuration == null) {
+      return const LocalMediaEditResult.failure(
+        'تعذر قراءة مدة الملف الصوتي أو لا يحتوي على مسار صوت.',
+      );
+    }
+    if (endSeconds > sourceDuration) {
+      return LocalMediaEditResult.failure(
+        'نهاية القص تتجاوز مدة الملف (${sourceDuration.toStringAsFixed(1)} ثانية).',
+      );
     }
 
     final duration = endSeconds - startSeconds;
@@ -140,14 +162,7 @@ class LocalMediaEditorService {
   Future<LocalMediaEditResult> createStoryVideo({
     required String imagePath,
     required String audioPath,
-    int durationSeconds = minStoryVideoSeconds,
   }) async {
-    if (durationSeconds < minStoryVideoSeconds ||
-        durationSeconds > maxStoryVideoSeconds) {
-      return const LocalMediaEditResult.failure(
-        'مدة فيديو القصة يجب أن تكون بين 10 و15 دقيقة.',
-      );
-    }
     final image = File(imagePath);
     final audio = File(audioPath);
     if (!await image.exists()) {
@@ -155,6 +170,12 @@ class LocalMediaEditorService {
     }
     if (!await audio.exists()) {
       return const LocalMediaEditResult.failure('ملف السرد الصوتي غير موجود.');
+    }
+    final audioDuration = await mediaDurationSeconds(audio.path);
+    if (audioDuration == null) {
+      return const LocalMediaEditResult.failure(
+        'تعذر قراءة مدة السرد الصوتي أو لا يحتوي على مسار صوت.',
+      );
     }
 
     final output = await _temporaryOutput('mirror-story-${DateTime.now().millisecondsSinceEpoch}.mp4');
@@ -164,28 +185,28 @@ class LocalMediaEditorService {
       '1',
       '-i',
       image.path,
-      '-stream_loop',
-      '-1',
       '-i',
       audio.path,
-      '-t',
-      '$durationSeconds',
       '-vf',
-      'scale=1280:720:force_original_aspect_ratio=decrease,'
-          'pad=1280:720:(ow-iw)/2:(oh-ih)/2,'
+      'scale=1920:1080:force_original_aspect_ratio=increase,'
+          'crop=1920:1080,'
+          "zoompan=z='min(zoom+0.00035,1.12)':"
+          "x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':"
+          'd=1:s=1280x720:fps=25,'
           'format=yuv420p,'
           'fade=t=in:st=0:d=0.8,'
-          'fade=t=out:st=${(durationSeconds - 1).clamp(0, durationSeconds)}:d=1',
+          'fade=t=out:st=${(audioDuration - 1).clamp(0, audioDuration).toStringAsFixed(3)}:d=1',
       '-c:v',
       'mpeg4',
-      '-b:v',
-      '1800k',
+      '-q:v',
+      '4',
       '-c:a',
       'aac',
       '-b:a',
       '192k',
       '-movflags',
       '+faststart',
+      '-shortest',
       output.path,
     ]);
     final code = await session.getReturnCode();
