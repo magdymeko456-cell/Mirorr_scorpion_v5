@@ -10,9 +10,11 @@ import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter_svg/flutter_svg.dart';
+import 'package:share_plus/share_plus.dart';
 
 import '../app/royal_dark_theme.dart';
 import '../core/localization/language_preferences.dart';
+import '../core/media/local_media_editor_service.dart';
 import '../core/content/offline_content_storage.dart';
 import '../core/content/github_content_catalog_service.dart';
 import '../core/games/chess_game_controller.dart';
@@ -30,7 +32,6 @@ import '../core/pro/premium_verification_service.dart';
 import '../core/speech/device_speech_recognition_service.dart';
 import '../core/speech/dialogue_voice_capture_service.dart';
 import 'settings/language_downloads_card.dart';
-import '../core/speech/elevenlabs_voice_service.dart';
 import '../core/speech/audio_transcriber_service.dart';
 import '../core/speech/system_tts_service.dart';
 import 'voice_profile_bar.dart';
@@ -2712,6 +2713,9 @@ class _CreatorPageState extends State<_CreatorPage> {
 
   final _draftController = TextEditingController();
   final _ttsService = SystemTtsService(storageKey: 'creatorpagestate');
+  final _audioExporter = TranslatedAudioExportService();
+  final _mediaEditor = const LocalMediaEditorService();
+  final _imagePicker = ImagePicker();
   bool _loadingTerms = true;
   bool _termsAccepted = false;
   bool _termsRead = false;
@@ -2792,6 +2796,62 @@ class _CreatorPageState extends State<_CreatorPage> {
   void _checkDraft() {
     final result = InspirationSafety.assessStoryDraft(_draftController.text);
     setState(() => _notice = result.message);
+  }
+
+  Future<void> _createLocalStoryVideo() async {
+    final draft = _draftController.text.trim();
+    if (draft.isEmpty) {
+      setState(() => _notice = 'اكتب القصة أولاً قبل إنشاء الفيديو.');
+      return;
+    }
+    final safety = InspirationSafety.assessStoryDraft(draft);
+    if (!safety.allowedForDraft) {
+      setState(() => _notice = safety.message);
+      return;
+    }
+
+    setState(() => _notice = 'جارٍ اختيار صورة خلفية القصة…');
+    final image = await _imagePicker.pickImage(source: ImageSource.gallery);
+    if (image == null) {
+      setState(() => _notice = 'لم تختر صورة؛ لم يبدأ إنشاء الفيديو.');
+      return;
+    }
+    if (!mounted) return;
+
+    setState(() => _notice = 'جارٍ إنشاء السرد الصوتي محلياً…');
+    final audio = await _audioExporter.createWav(
+      text: draft,
+      languageCode: widget.deviceLanguageCode,
+      profile: _ttsService.selectedProfile,
+      selectedVoice: _ttsService.selectedVoice,
+    );
+    if (!mounted) return;
+    if (!audio.isSuccess || audio.audioFile == null) {
+      setState(() => _notice = audio.message);
+      return;
+    }
+
+    setState(() => _notice = 'جارٍ تجهيز فيديو القصة 10 دقائق محلياً…');
+    final video = await _mediaEditor.createStoryVideo(
+      imagePath: image.path,
+      audioPath: audio.audioFile!.path,
+      durationSeconds: LocalMediaEditorService.minStoryVideoSeconds,
+    );
+    if (!mounted) return;
+    if (!video.isSuccess || video.outputPath == null) {
+      await _audioExporter.delete(audio.audioFile);
+      setState(() => _notice = video.message);
+      return;
+    }
+
+    await Share.shareXFiles(
+      <XFile>[XFile(video.outputPath!, mimeType: 'video/mp4')],
+      subject: 'Mirror Scorpion — قصة مخلوقة محلياً',
+      text: 'فيديو قصة محلي، لا يعتمد على مزود سحابي.',
+    );
+    await _audioExporter.delete(audio.audioFile);
+    setState(() => _notice =
+        'تم إنشاء فيديو MP4 محلياً ومراجعته للمشاركة.');
   }
 
   @override
@@ -2915,6 +2975,12 @@ class _CreatorPageState extends State<_CreatorPage> {
                   onPressed: _checkDraft,
                   icon: const Icon(Icons.verified_user_outlined),
                   label: const Text('فحص شروط المسودة'),
+                ),
+                const SizedBox(height: 8),
+                OutlinedButton.icon(
+                  onPressed: _createLocalStoryVideo,
+                  icon: const Icon(Icons.movie_creation_outlined),
+                  label: const Text('إنشاء فيديو محلي 10 دقائق'),
                 ),
                 if (_notice != null) ...[
                   const SizedBox(height: 8),
@@ -3593,26 +3659,6 @@ class _SettingsPanel extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 12),
-          Card(
-            child: ListTile(
-              leading: const Icon(
-                Icons.record_voice_over_outlined,
-                color: RoyalColors.gold,
-              ),
-              title: const Text('ElevenLabs — القراءة ونسخ صوت المالك'),
-              subtitle: const Text(
-                'الربط السحابي غير مفعّل؛ أصوات النظام المحلية هي المسار العامل الآن.',
-              ),
-              trailing: const Icon(Icons.chevron_left),
-              onTap: () => Navigator.push(
-                context,
-                MaterialPageRoute<void>(
-                  builder: (_) => const _ElevenLabsVoicePage(),
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(height: 12),
           const LanguageDownloadsCard(),
           const SizedBox(height: 12),
           Card(
@@ -3668,164 +3714,6 @@ class _SettingsPanel extends StatelessWidget {
             ),
           ),
         ],
-      ),
-    );
-  }
-}
-
-class _ElevenLabsVoicePage extends StatelessWidget {
-  const _ElevenLabsVoicePage();
-
-  void _showConsentSummary(BuildContext context) {
-    showModalBottomSheet<void>(
-      context: context,
-      backgroundColor: const Color(0xFF0D1623),
-      builder: (sheetContext) => Directionality(
-        textDirection: TextDirection.rtl,
-        child: SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.all(20),
-            child: SingleChildScrollView(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  const Text(
-                    'ملخص الموافقة قبل نسخ الصوت',
-                    style: TextStyle(
-                      color: RoyalColors.gold,
-                      fontSize: 19,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  const Text(
-                    'لن تكون ميزة النسخ متاحة إلا لمن عمره 18 عاماً أو أكثر، '
-                    'ولصوت المالك أو صاحب تفويض صريح فقط. لا يقرأ التطبيق '
-                    'رسائلك أو مكالماتك، ولا يرفع تسجيلاً تلقائياً. عند التفعيل '
-                    'سيظهر عقد موافقة مستقل وخيار حذف واضح قبل إرسال عينة.',
-                    style: TextStyle(height: 1.7),
-                  ),
-                  const SizedBox(height: 12),
-                  Text(
-                    'المرجع داخل المشروع: ${ElevenLabsVoiceService.consentDocumentPath}',
-                    style: const TextStyle(
-                      color: RoyalColors.muted,
-                      height: 1.5,
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  FilledButton(
-                    onPressed: () => Navigator.pop(sheetContext),
-                    child: const Text('فهمت'),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final service = context.watch<ElevenLabsVoiceService>();
-    return Directionality(
-      textDirection: TextDirection.rtl,
-      child: Scaffold(
-        appBar: AppBar(title: const Text('إعداد ElevenLabs')),
-        body: ListView(
-          padding: const EdgeInsets.all(18),
-          children: [
-            const _SectionNotice(
-              title: 'حالة صوت صادقة',
-              detail:
-                  'تعمل القراءة الحالية بصوت النظام المثبت على جهازك. لا يعمل ElevenLabs في هذه النسخة بعد، ولا يرسل التطبيق نصاً أو عينة أو مفتاحاً إلى أي مزود.',
-            ),
-            const SizedBox(height: 14),
-            Card(
-              child: ListTile(
-                leading: const Icon(
-                  Icons.phonelink_lock_outlined,
-                  color: RoyalColors.cyan,
-                ),
-                title: const Text('حالة الخادم الوسيط'),
-                subtitle: Text(service.statusMessage),
-                trailing: const Icon(
-                  Icons.cloud_off_outlined,
-                  color: RoyalColors.muted,
-                ),
-              ),
-            ),
-            const SizedBox(height: 12),
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(14),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    const Text(
-                      'قراءة سحابية اختيارية',
-                      style: TextStyle(fontWeight: FontWeight.w800),
-                    ),
-                    const SizedBox(height: 6),
-                    const Text(
-                      'ستُستخدم لاحقاً لقراءة نص تختاره فقط. لا تعد بديلاً عن أصوات النظام ولا تعمل قبل اعتماد الخطة والخادم وحد الاستخدام.',
-                      style: TextStyle(
-                        color: RoyalColors.muted,
-                        height: 1.5,
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-                    FilledButton.icon(
-                      onPressed: null,
-                      icon: Icon(Icons.cloud_off_outlined),
-                      label: Text('الخادم غير مفعّل'),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            const SizedBox(height: 12),
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(14),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    const Text(
-                      'نسخ صوت المالك',
-                      style: TextStyle(
-                        color: RoyalColors.gold,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    const Text(
-                      'مغلق الآن. عند إطلاقه سيطلب موافقة منفصلة، تأكيد العمر وملكية الصوت، ثم يسمح بعينة يختارها المستخدم يدوياً. لا يدعم نسخ أصوات الغير أو تشغيل التسجيل في الخلفية.',
-                      style: TextStyle(
-                        color: RoyalColors.muted,
-                        height: 1.5,
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-                    OutlinedButton.icon(
-                      onPressed: () => _showConsentSummary(context),
-                      icon: const Icon(Icons.privacy_tip_outlined),
-                      label: const Text('اطلع على ملخص الموافقة والحذف'),
-                    ),
-                    const SizedBox(height: 8),
-                    FilledButton.icon(
-                      onPressed: null,
-                      icon: Icon(Icons.lock_outline),
-                      label: Text('لا يمكن رفع عينة الآن'),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ],
-        ),
       ),
     );
   }

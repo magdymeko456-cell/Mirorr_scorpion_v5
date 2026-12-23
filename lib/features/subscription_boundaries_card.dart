@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 
 import '../app/royal_dark_theme.dart';
-import '../core/media/runware_video_service.dart';
 
 class SubscriptionBoundariesCard extends StatelessWidget {
   const SubscriptionBoundariesCard({super.key});
@@ -23,28 +22,16 @@ class SubscriptionBoundariesCard extends StatelessWidget {
             ),
             SizedBox(height: 12),
             _SubscriptionBoundaryRow(
-              title: SubscriptionBoundaries.localPlan,
+              title: 'الأساسي المحلي',
               detail: 'متاح: قصص البداية المرخصة وأصوات Android والترجمة المحلية حيث تتوفر النماذج.',
               icon: Icons.phone_android_outlined,
               color: RoyalColors.cyan,
             ),
             _SubscriptionBoundaryRow(
-              title: SubscriptionBoundaries.signedProPlan,
+              title: 'PRO الموقّع',
               detail: 'يتطلب رمز تفعيل موقعاً؛ لا يشتري أو يفتح خدمة فيديو تلقائياً.',
               icon: Icons.verified_user_outlined,
               color: RoyalColors.gold,
-            ),
-            _SubscriptionBoundaryRow(
-              title: SubscriptionBoundaries.cloudVideoPlan,
-              detail: 'غير مفعّل — ${SubscriptionBoundaries.cloudVideoLimit}',
-              icon: Icons.lock_outline,
-              color: RoyalColors.muted,
-            ),
-            _SubscriptionBoundaryRow(
-              title: SubscriptionBoundaries.audioStudioPlan,
-              detail: 'غير مفعّل: نسخ الصوت وتصدير MP3 يحتاجان موافقة ومزوداً ممولاً.',
-              icon: Icons.graphic_eq_outlined,
-              color: RoyalColors.muted,
             ),
             SizedBox(height: 8),
             Text('لا يوجد تجديد تلقائي أو دفع أو مفتاح داخل التطبيق حالياً.', style: TextStyle(color: RoyalColors.muted, height: 1.45)),

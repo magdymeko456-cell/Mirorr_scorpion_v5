@@ -7,7 +7,6 @@ enum LocalModelKind {
   voiceTts,
   translation,
   ocr,
-  storyAi,
 }
 
 class LocalModelFile {
